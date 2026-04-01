@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -37,4 +35,4 @@ class UserOut(BaseModel):
     id: str
     name: str
     email: EmailStr
-    last_seen_at: datetime | None = Field(default=None, alias="lastSeenAt")
+    last_seen_at: str | None = Field(default=None, alias="lastSeenAt")

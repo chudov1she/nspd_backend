@@ -1,9 +1,29 @@
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.models.user import User
-from app.schemas.user import UserCreate, UserPasswordUpdate, UserUpdate
+from app.schemas.user import UserCreate, UserOut, UserPasswordUpdate, UserUpdate
+
+MSK_TZ = timezone(timedelta(hours=3), name="MSK")
+
+
+def _format_msk(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    normalized = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return normalized.astimezone(MSK_TZ).strftime("%d.%m.%Y, %H:%M:%S")
+
+
+def to_user_out(user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        lastSeenAt=_format_msk(user.last_seen_at),
+    )
 
 
 def get_user_by_id(db: Session, user_id: str) -> User | None:

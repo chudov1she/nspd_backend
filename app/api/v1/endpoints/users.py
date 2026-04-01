@@ -12,16 +12,16 @@ router = APIRouter(prefix="/users", tags=["users"], dependencies=[Depends(get_cu
 
 
 @router.get("", response_model=list[UserOut], summary="List users")
-def get_users(db: Session = Depends(get_db)) -> list[User]:
-    return user_service.list_users(db)
+def get_users(db: Session = Depends(get_db)) -> list[UserOut]:
+    return [user_service.to_user_out(user) for user in user_service.list_users(db)]
 
 
 @router.get("/{user_id}", response_model=UserOut, summary="Get user by id")
-def get_user(user_id: str, db: Session = Depends(get_db)) -> User:
+def get_user(user_id: str, db: Session = Depends(get_db)) -> UserOut:
     user = user_service.get_user_by_id(db, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    return user
+    return user_service.to_user_out(user)
 
 
 @router.post(
@@ -32,19 +32,19 @@ def get_user(user_id: str, db: Session = Depends(get_db)) -> User:
 )
 def create_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
     try:
-        return user_service.create_user(db, payload)
+        return user_service.to_user_out(user_service.create_user(db, payload))
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists") from exc
 
 
 @router.patch("/{user_id}", response_model=UserOut, summary="Update user")
-def patch_user(user_id: str, payload: UserUpdate, db: Session = Depends(get_db)) -> User:
+def patch_user(user_id: str, payload: UserUpdate, db: Session = Depends(get_db)) -> UserOut:
     user = user_service.get_user_by_id(db, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     try:
-        return user_service.update_user(db, user, payload)
+        return user_service.to_user_out(user_service.update_user(db, user, payload))
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists") from exc
