@@ -1,24 +1,23 @@
-FROM python:3.12-slim
+# syntax=docker/dockerfile:1
+# Официальный образ уже содержит Chromium и системные зависимости —
+# не запускаем `playwright install` при сборке (экономия ~15–35 мин на чистой машине).
+# Версия образа и пакета playwright в requirements.txt должны совпадать.
+FROM mcr.microsoft.com/playwright/python:v1.58.0-noble
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
-# Stable path inside image (avoids missing ~/.cache after rebuilds / user mismatch)
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
     xvfb \
     xauth \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
-
-# Playwright: OS deps + full Chromium (map flow needs full browser, not headless-shell only)
-RUN python -m playwright install-deps chromium \
-    && python -m playwright install chromium
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
