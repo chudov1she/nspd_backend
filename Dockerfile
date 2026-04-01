@@ -9,6 +9,8 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    xvfb \
+    xauth \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
@@ -22,4 +24,4 @@ COPY . .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "xvfb-run -a -s \"-screen 0 1920x1080x24\" uvicorn app.main:app --host 0.0.0.0 --port 8000"]
