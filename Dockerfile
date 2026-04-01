@@ -4,6 +4,8 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Stable path inside image (avoids missing ~/.cache after rebuilds / user mismatch)
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -12,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
-# Playwright: system libs + Chromium (pip alone does not install the browser)
+# Playwright: OS deps + full Chromium (map flow needs full browser, not headless-shell only)
 RUN python -m playwright install-deps chromium \
     && python -m playwright install chromium
 

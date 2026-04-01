@@ -32,7 +32,16 @@ class MapGenerator:
 
         self._playwright = await async_playwright().start()
         headless = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() in ("1", "true", "yes")
-        self._browser = await self._playwright.chromium.launch(headless=headless)
+        # Docker / Linux: default Chromium sandbox often fails; small /dev/shm breaks Chrome
+        chromium_args = [
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+        ]
+        self._browser = await self._playwright.chromium.launch(
+            headless=headless,
+            args=chromium_args,
+        )
         self._context = await self._browser.new_context(ignore_https_errors=True, viewport={"width": 1920, "height": 1080})
         self._page = await self._context.new_page()
         await self._page.set_extra_http_headers({"Accept-Language": "ru-RU,ru;q=0.9"})
