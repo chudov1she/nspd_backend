@@ -38,8 +38,12 @@ class MapGeneratorService:
                     attempt,
                 )
 
-                await self._generator.navigation.open_map_page()
-                await self._generator.navigation.search_cadastral_number(cadastral_number)
+                await self._generator.navigation.open_map_page(debug_dir=output_dir, debug_label=safe)
+                await self._generator.navigation.search_cadastral_number(
+                    cadastral_number,
+                    debug_dir=output_dir,
+                    debug_label=safe,
+                )
                 await self._generator.navigation.wait_for_search_results()
                 await self._generator.navigation.save_debug_html(output_dir, safe)
 

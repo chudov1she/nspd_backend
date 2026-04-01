@@ -5,6 +5,7 @@ import random
 import asyncio
 import json
 from datetime import datetime
+from pathlib import Path
 from typing import Callable
 
 import requests
@@ -281,8 +282,15 @@ class RuntimeAPIClient:
             navigation = NavigationHandler(page)
             click_handler = ClickHandler(page)
             data_extractor = MapDataExtractor(page)
-            await navigation.open_map_page()
-            await navigation.search_cadastral_number(cadastral_number)
+            debug_dir = Path("storage/tasks/maps")
+            debug_dir.mkdir(parents=True, exist_ok=True)
+            debug_label = cadastral_number.replace(":", "_")
+            await navigation.open_map_page(debug_dir=debug_dir, debug_label=debug_label)
+            await navigation.search_cadastral_number(
+                cadastral_number,
+                debug_dir=debug_dir,
+                debug_label=debug_label,
+            )
             await navigation.wait_for_search_results()
             clicked = await click_handler.click_cadastral_button(cadastral_number)
             if not clicked:

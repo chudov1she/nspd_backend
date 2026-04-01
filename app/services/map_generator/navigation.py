@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services.map_generator.exceptions import MapGeneratorError
@@ -15,7 +16,27 @@ class NavigationHandler:
     def __init__(self, page):
         self._page = page
 
-    async def open_map_page(self) -> None:
+    async def _capture_nav_debug(self, debug_dir: Path, stem: str, reason: str) -> None:
+        try:
+            debug_dir.mkdir(parents=True, exist_ok=True)
+            url = self._page.url
+            title = await self._page.title()
+            png = debug_dir / f"{stem}.png"
+            html_path = debug_dir / f"{stem}.html"
+            await self._page.screenshot(path=str(png), full_page=True)
+            html_path.write_text(await self._page.content(), encoding="utf-8")
+            logger.warning(
+                "[map.nav] debug saved url=%r title=%r reason=%s files=%s %s",
+                url,
+                title,
+                reason,
+                png.name,
+                html_path.name,
+            )
+        except Exception as cap_exc:
+            logger.warning("[map.nav] debug capture failed: %s", cap_exc)
+
+    async def open_map_page(self, *, debug_dir: Path | None = None, debug_label: str = "map") -> None:
         logger.info("[map.nav] open page %s", self.NSPD_MAP_URL)
         last_error: Exception | None = None
         for attempt in range(1, 4):
@@ -34,6 +55,13 @@ class NavigationHandler:
             except Exception as exc:
                 last_error = exc
                 logger.warning("[map.nav] open page failed on attempt=%s: %s", attempt, exc)
+                if debug_dir is not None:
+                    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                    await self._capture_nav_debug(
+                        debug_dir,
+                        f"{debug_label}_open_fail_a{attempt}_{ts}",
+                        str(exc),
+                    )
                 await asyncio.sleep(2)
         raise MapGeneratorError(f"Не удалось открыть страницу карты после повторов: {last_error}")
 
@@ -49,7 +77,13 @@ class NavigationHandler:
         except Exception:
             return
 
-    async def search_cadastral_number(self, cadastral_number: str) -> None:
+    async def search_cadastral_number(
+        self,
+        cadastral_number: str,
+        *,
+        debug_dir: Path | None = None,
+        debug_label: str = "map",
+    ) -> None:
         try:
             logger.info("[map.nav] search cadastral=%s", cadastral_number)
             search_input = await self._page.wait_for_selector(
@@ -67,6 +101,14 @@ class NavigationHandler:
             await asyncio.sleep(1.5)
             await self._click_search_button(search_input)
         except Exception as exc:
+            if debug_dir is not None:
+                ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                safe = cadastral_number.replace(":", "_")
+                await self._capture_nav_debug(
+                    debug_dir,
+                    f"{debug_label}_search_fail_{safe}_{ts}",
+                    str(exc),
+                )
             raise MapGeneratorError(f"Не удалось ввести кадастровый номер в поиск: {exc}") from exc
 
     async def _click_search_button(self, search_input) -> None:
