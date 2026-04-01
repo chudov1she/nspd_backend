@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+
+from app.services.map_generator.exceptions import MapGeneratorError
+
+logger = logging.getLogger(__name__)
+
+
+class NavigationHandler:
+    NSPD_MAP_URL = "https://nspd.gov.ru/map"
+
+    def __init__(self, page):
+        self._page = page
+
+    async def open_map_page(self) -> None:
+        logger.info("[map.nav] open page %s", self.NSPD_MAP_URL)
+        last_error: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                # networkidle for this page is unstable and often never settles.
+                await self._page.goto(self.NSPD_MAP_URL, wait_until="domcontentloaded", timeout=90000)
+                await asyncio.sleep(2)
+                # Ensure map UI is really ready for search.
+                await self._page.wait_for_selector(
+                    ".input-label input, label.input-label input, m-search-field input, form input[placeholder]",
+                    timeout=45000,
+                )
+                await self._close_modal_if_exists()
+                logger.info("[map.nav] open page success on attempt=%s", attempt)
+                return
+            except Exception as exc:
+                last_error = exc
+                logger.warning("[map.nav] open page failed on attempt=%s: %s", attempt, exc)
+                await asyncio.sleep(2)
+        raise MapGeneratorError(f"Не удалось открыть страницу карты после повторов: {last_error}")
+
+    async def _close_modal_if_exists(self) -> None:
+        try:
+            close_button = await self._page.wait_for_selector(
+                "button:has-text('Закрыть'), .close-button, [aria-label='Закрыть'], .modal-close, button.close",
+                timeout=3000,
+            )
+            if close_button:
+                await close_button.click()
+                await asyncio.sleep(1)
+        except Exception:
+            return
+
+    async def search_cadastral_number(self, cadastral_number: str) -> None:
+        try:
+            logger.info("[map.nav] search cadastral=%s", cadastral_number)
+            search_input = await self._page.wait_for_selector(
+                ".input-label input, label.input-label input, m-search-field input, form input[placeholder]",
+                timeout=30000,
+            )
+            if not search_input:
+                raise RuntimeError("search input not found")
+            await asyncio.sleep(1)
+            await search_input.click()
+            await asyncio.sleep(0.5)
+            await search_input.press("Control+a")
+            await asyncio.sleep(0.3)
+            await search_input.type(cadastral_number, delay=100)
+            await asyncio.sleep(1.5)
+            await self._click_search_button(search_input)
+        except Exception as exc:
+            raise MapGeneratorError(f"Не удалось ввести кадастровый номер в поиск: {exc}") from exc
+
+    async def _click_search_button(self, search_input) -> None:
+        try:
+            search_button = await self._page.wait_for_selector(
+                "form m-button[type='submit'], form button[type='submit'], m-button[variant='filled'][type='submit']",
+                timeout=3000,
+            )
+            if search_button:
+                await search_button.click()
+                await asyncio.sleep(2)
+                return
+            await search_input.press("Enter")
+            await asyncio.sleep(2)
+        except Exception:
+            await search_input.press("Enter")
+            await asyncio.sleep(2)
+
+    async def wait_for_search_results(self, timeout: int = 45000) -> None:
+        try:
+            await self._page.wait_for_selector(".accordion-container, .accordion-count, m-accordion", timeout=timeout)
+            await asyncio.sleep(2)
+            logger.info("[map.nav] search results visible")
+        except Exception:
+            logger.warning("Search results not visible in timeout")
+
+    async def save_debug_html(self, output_dir: Path, safe_cadastral: str) -> None:
+        try:
+            html_content = await self._page.content()
+            debug_html_file = output_dir / f"{safe_cadastral}_debug.html"
+            debug_html_file.write_text(html_content, encoding="utf-8")
+        except Exception:
+            return
+
+    async def wait_for_map_load(self, timeout: int = 45000) -> None:
+        try:
+            await self._page.wait_for_selector(
+                "canvas, .leaflet-container, .map-container, #map, [class*='map']",
+                timeout=timeout,
+            )
+            await asyncio.sleep(3)
+            logger.info("[map.nav] map loaded")
+        except Exception as exc:
+            logger.warning("Map load timeout: %s", exc)
+            raise MapGeneratorError(f"Не дождались загрузки карты: {exc}") from exc

@@ -1,0 +1,54 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import hash_password
+from app.models.user import User
+from app.schemas.user import UserCreate, UserPasswordUpdate, UserUpdate
+
+
+def get_user_by_id(db: Session, user_id: str) -> User | None:
+    return db.get(User, user_id)
+
+
+def get_user_by_email(db: Session, email: str) -> User | None:
+    stmt = select(User).where(User.email == email.strip().lower())
+    return db.scalar(stmt)
+
+
+def list_users(db: Session) -> list[User]:
+    stmt = select(User).order_by(User.created_at.desc())
+    return list(db.scalars(stmt).all())
+
+
+def create_user(db: Session, payload: UserCreate) -> User:
+    user = User(
+        name=payload.name.strip(),
+        email=payload.email.strip().lower(),
+        password_hash=hash_password(payload.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def update_user(db: Session, user: User, payload: UserUpdate) -> User:
+    if payload.name is not None:
+        user.name = payload.name.strip()
+    if payload.email is not None:
+        user.email = payload.email.strip().lower()
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def update_user_password(db: Session, user: User, payload: UserPasswordUpdate) -> None:
+    user.password_hash = hash_password(payload.password)
+    db.add(user)
+    db.commit()
+
+
+def delete_user(db: Session, user: User) -> None:
+    db.delete(user)
+    db.commit()
