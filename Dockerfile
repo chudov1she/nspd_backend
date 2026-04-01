@@ -12,6 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
+# Playwright: system libs + Chromium (pip alone does not install the browser)
+RUN python -m playwright install-deps chromium \
+    && python -m playwright install chromium
+
 COPY . .
 
 EXPOSE 8000

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 
 from app.services.map_generator.click_handler import ClickHandler
 from app.services.map_generator.exceptions import MapGeneratorError
@@ -30,7 +31,8 @@ class MapGenerator:
             return
 
         self._playwright = await async_playwright().start()
-        self._browser = await self._playwright.chromium.launch(headless=False)
+        headless = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() in ("1", "true", "yes")
+        self._browser = await self._playwright.chromium.launch(headless=headless)
         self._context = await self._browser.new_context(ignore_https_errors=True, viewport={"width": 1920, "height": 1080})
         self._page = await self._context.new_page()
         await self._page.set_extra_http_headers({"Accept-Language": "ru-RU,ru;q=0.9"})
