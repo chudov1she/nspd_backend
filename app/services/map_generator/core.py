@@ -31,7 +31,7 @@ class MapGenerator:
             return
 
         self._playwright = await async_playwright().start()
-        headless = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() in ("1", "true", "yes")
+        headless = os.getenv("PLAYWRIGHT_HEADLESS", "false").lower() in ("1", "true", "yes")
         # Docker / Linux: default Chromium sandbox often fails; small /dev/shm breaks Chrome
         chromium_args = [
             "--no-sandbox",
