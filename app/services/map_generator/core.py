@@ -37,14 +37,39 @@ class MapGenerator:
             "--no-sandbox",
             "--disable-dev-shm-usage",
             "--disable-gpu",
+            "--disable-blink-features=AutomationControlled",
         ]
         self._browser = await self._playwright.chromium.launch(
             headless=headless,
             args=chromium_args,
         )
-        self._context = await self._browser.new_context(ignore_https_errors=True, viewport={"width": 1920, "height": 1080})
+        # Real Chrome UA + RU locale — datacenter/automation fingerprints often get empty SPA shells on nspd.gov.ru
+        user_agent = os.getenv(
+            "PLAYWRIGHT_USER_AGENT",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        self._context = await self._browser.new_context(
+            ignore_https_errors=True,
+            viewport={"width": 1920, "height": 1080},
+            user_agent=user_agent,
+            locale="ru-RU",
+            timezone_id="Europe/Moscow",
+        )
+        await self._context.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+        )
         self._page = await self._context.new_page()
-        await self._page.set_extra_http_headers({"Accept-Language": "ru-RU,ru;q=0.9"})
+        # Defaults apply when explicit timeout is omitted; map flow also sets explicit env-based timeouts.
+        nav_ms = int(os.getenv("PLAYWRIGHT_DEFAULT_NAVIGATION_TIMEOUT_MS", "180000"))
+        action_ms = int(os.getenv("PLAYWRIGHT_DEFAULT_TIMEOUT_MS", "120000"))
+        self._page.set_default_navigation_timeout(nav_ms)
+        self._page.set_default_timeout(action_ms)
+        await self._page.set_extra_http_headers(
+            {
+                "Accept-Language": "ru-RU,ru;q=0.9",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            }
+        )
         self._navigation = NavigationHandler(self._page)
         self._click_handler = ClickHandler(self._page)
         self._screenshot_handler = ScreenshotHandler()

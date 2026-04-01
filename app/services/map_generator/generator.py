@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -9,6 +10,10 @@ from app.services.map_generator.core import MapGenerator
 from app.services.map_generator.exceptions import CadastralPlotNotFoundError, MapGeneratorError
 
 logger = logging.getLogger(__name__)
+
+
+def _zoom_timeout_ms() -> int:
+    return int(os.getenv("MAP_ZOOM_CONTROL_TIMEOUT_MS", "15000"))
 
 
 class MapGeneratorService:
@@ -53,10 +58,11 @@ class MapGeneratorService:
 
                 await self._generator.navigation.wait_for_map_load()
                 try:
+                    zt = _zoom_timeout_ms()
                     zoom_out_button = self._generator.page.locator(
                         'zoom-control m-tooltip[content*="Уменьшить"] m-button'
                     ).first
-                    await zoom_out_button.wait_for(state="visible", timeout=3000)
+                    await zoom_out_button.wait_for(state="visible", timeout=zt)
                     await zoom_out_button.click()
                     await asyncio.sleep(0.5)
                     await zoom_out_button.click()
@@ -64,7 +70,7 @@ class MapGeneratorService:
                 except Exception:
                     try:
                         zoom_out_alt = self._generator.page.locator("zoom-control m-button").first
-                        await zoom_out_alt.wait_for(state="visible", timeout=3000)
+                        await zoom_out_alt.wait_for(state="visible", timeout=_zoom_timeout_ms())
                         await zoom_out_alt.click()
                         await asyncio.sleep(0.5)
                         await zoom_out_alt.click()

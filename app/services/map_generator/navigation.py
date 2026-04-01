@@ -2,12 +2,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services.map_generator.exceptions import MapGeneratorError
 
 logger = logging.getLogger(__name__)
+
+
+def _ms(name: str, default: int) -> int:
+    return int(os.getenv(name, str(default)))
+
+
+# Broadened selectors — NSPD SPA updates / shadow-like widgets / slow VPS render
+SEARCH_INPUT_SELECTOR = (
+    ".input-label input, label.input-label input, m-search-field input, form input[placeholder], "
+    "input[type='search'], [role='searchbox'], input[placeholder*='кадастр' i], "
+    "input[placeholder*='Кадастр' i], app-root input, .search-form input, .map-search input"
+)
 
 
 class NavigationHandler:
@@ -38,17 +51,22 @@ class NavigationHandler:
 
     async def open_map_page(self, *, debug_dir: Path | None = None, debug_label: str = "map") -> None:
         logger.info("[map.nav] open page %s", self.NSPD_MAP_URL)
+        settle_s = float(os.getenv("MAP_PAGE_SETTLE_SECONDS", "8"))
+        selector_timeout_ms = _ms("MAP_SEARCH_SELECTOR_TIMEOUT_MS", 120000)
+        goto_timeout_ms = _ms("MAP_PAGE_GOTO_TIMEOUT_MS", 180000)
+        load_state_timeout_ms = _ms("MAP_PAGE_LOAD_STATE_TIMEOUT_MS", 60000)
         last_error: Exception | None = None
         for attempt in range(1, 4):
             try:
-                # networkidle for this page is unstable and often never settles.
-                await self._page.goto(self.NSPD_MAP_URL, wait_until="domcontentloaded", timeout=90000)
-                await asyncio.sleep(2)
-                # Ensure map UI is really ready for search.
-                await self._page.wait_for_selector(
-                    ".input-label input, label.input-label input, m-search-field input, form input[placeholder]",
-                    timeout=45000,
-                )
+                wait_until = "load" if attempt == 1 else "domcontentloaded"
+                await self._page.goto(self.NSPD_MAP_URL, wait_until=wait_until, timeout=goto_timeout_ms)
+                try:
+                    await self._page.wait_for_load_state("domcontentloaded", timeout=load_state_timeout_ms)
+                except Exception:
+                    pass
+                await asyncio.sleep(settle_s)
+                await self._close_modal_if_exists()
+                await self._page.wait_for_selector(SEARCH_INPUT_SELECTOR, timeout=selector_timeout_ms)
                 await self._close_modal_if_exists()
                 logger.info("[map.nav] open page success on attempt=%s", attempt)
                 return
@@ -68,8 +86,9 @@ class NavigationHandler:
     async def _close_modal_if_exists(self) -> None:
         try:
             close_button = await self._page.wait_for_selector(
-                "button:has-text('Закрыть'), .close-button, [aria-label='Закрыть'], .modal-close, button.close",
-                timeout=3000,
+                "button:has-text('Закрыть'), button:has-text('Принять'), button:has-text('Понятно'), "
+                ".close-button, [aria-label='Закрыть'], .modal-close, button.close, [data-testid='close']",
+                timeout=_ms("MAP_MODAL_CLOSE_TIMEOUT_MS", 15000),
             )
             if close_button:
                 await close_button.click()
@@ -87,8 +106,8 @@ class NavigationHandler:
         try:
             logger.info("[map.nav] search cadastral=%s", cadastral_number)
             search_input = await self._page.wait_for_selector(
-                ".input-label input, label.input-label input, m-search-field input, form input[placeholder]",
-                timeout=30000,
+                SEARCH_INPUT_SELECTOR,
+                timeout=_ms("MAP_SEARCH_SELECTOR_TIMEOUT_MS", 120000),
             )
             if not search_input:
                 raise RuntimeError("search input not found")
@@ -115,7 +134,7 @@ class NavigationHandler:
         try:
             search_button = await self._page.wait_for_selector(
                 "form m-button[type='submit'], form button[type='submit'], m-button[variant='filled'][type='submit']",
-                timeout=3000,
+                timeout=_ms("MAP_SEARCH_BUTTON_TIMEOUT_MS", 15000),
             )
             if search_button:
                 await search_button.click()
@@ -127,7 +146,9 @@ class NavigationHandler:
             await search_input.press("Enter")
             await asyncio.sleep(2)
 
-    async def wait_for_search_results(self, timeout: int = 45000) -> None:
+    async def wait_for_search_results(self, timeout: int | None = None) -> None:
+        if timeout is None:
+            timeout = _ms("MAP_SEARCH_RESULTS_TIMEOUT_MS", 90000)
         try:
             await self._page.wait_for_selector(".accordion-container, .accordion-count, m-accordion", timeout=timeout)
             await asyncio.sleep(2)
@@ -143,7 +164,9 @@ class NavigationHandler:
         except Exception:
             return
 
-    async def wait_for_map_load(self, timeout: int = 45000) -> None:
+    async def wait_for_map_load(self, timeout: int | None = None) -> None:
+        if timeout is None:
+            timeout = _ms("MAP_MAP_LOAD_TIMEOUT_MS", 180000)
         try:
             await self._page.wait_for_selector(
                 "canvas, .leaflet-container, .map-container, #map, [class*='map']",

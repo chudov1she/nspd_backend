@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from app.services.task_runtime_types import RealEstateObject
 
 
@@ -9,7 +11,10 @@ class MapDataExtractor:
 
     async def extract_object_data(self, cadastral_number: str) -> RealEstateObject | None:
         try:
-            await self._page.wait_for_selector("#tabpanel-info, div[role='tabpanel']", timeout=30000)
+            await self._page.wait_for_selector(
+                "#tabpanel-info, div[role='tabpanel']",
+                timeout=int(os.getenv("MAP_TABPANEL_SELECTOR_TIMEOUT_MS", "60000")),
+            )
             await self._page.wait_for_timeout(2000)
             data = await self._page.evaluate(
                 """
