@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import os
 
 from app.services.task_runtime_types import RealEstateObject
+
+logger = logging.getLogger(__name__)
 
 
 class MapDataExtractor:
@@ -11,11 +14,14 @@ class MapDataExtractor:
 
     async def extract_object_data(self, cadastral_number: str) -> RealEstateObject | None:
         try:
+            tab_timeout = int(os.getenv("MAP_TABPANEL_SELECTOR_TIMEOUT_MS", "60000"))
+            logger.info("[map.data] wait tabpanel timeout_ms=%s", tab_timeout)
             await self._page.wait_for_selector(
                 "#tabpanel-info, div[role='tabpanel']",
-                timeout=int(os.getenv("MAP_TABPANEL_SELECTOR_TIMEOUT_MS", "60000")),
+                timeout=tab_timeout,
             )
             await self._page.wait_for_timeout(2000)
+            logger.info("[map.data] evaluate info DOM cadastral=%s", cadastral_number)
             data = await self._page.evaluate(
                 """
                 () => {
@@ -42,9 +48,12 @@ class MapDataExtractor:
                 """
             )
             if not data:
+                logger.info("[map.data] no key/value pairs extracted")
                 return None
+            logger.info("[map.data] parsed keys count=%s", len(data))
             return self._parse_map_data(cadastral_number, data)
-        except Exception:
+        except Exception as exc:
+            logger.warning("[map.data] extract failed: %s", exc)
             return None
 
     def _parse_map_data(self, cadastral_number: str, data: dict) -> RealEstateObject:

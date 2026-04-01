@@ -273,11 +273,14 @@ class RuntimeAPIClient:
 
     async def _try_get_data_from_map(self, cadastral_number: str) -> RealEstateObject | None:
         try:
+            logger.info("[map.api] _try_get_data_from_map start cadastral=%s", cadastral_number)
             map_generator = get_map_generator()
             if map_generator._browser is None:
+                logger.info("[map.api] init browser")
                 await map_generator._init_browser()
             page = map_generator._page
             if page is None:
+                logger.warning("[map.api] page is None")
                 return None
             navigation = NavigationHandler(page)
             click_handler = ClickHandler(page)
@@ -285,20 +288,28 @@ class RuntimeAPIClient:
             debug_dir = Path("storage/tasks/maps")
             debug_dir.mkdir(parents=True, exist_ok=True)
             debug_label = cadastral_number.replace(":", "_")
+            logger.info("[map.api] step=open_map_page")
             await navigation.open_map_page(debug_dir=debug_dir, debug_label=debug_label)
+            logger.info("[map.api] step=search")
             await navigation.search_cadastral_number(
                 cadastral_number,
                 debug_dir=debug_dir,
                 debug_label=debug_label,
             )
+            logger.info("[map.api] step=wait_search_results")
             await navigation.wait_for_search_results()
+            logger.info("[map.api] step=click_cadastral")
             clicked = await click_handler.click_cadastral_button(cadastral_number)
             if not clicked:
+                logger.warning("[map.api] click failed — no data")
                 return None
+            logger.info("[map.api] step=wait_map_load")
             await navigation.wait_for_map_load()
             await asyncio.sleep(2)
+            logger.info("[map.api] step=extract_object_data")
             return await data_extractor.extract_object_data(cadastral_number)
-        except Exception:
+        except Exception as exc:
+            logger.warning("[map.api] _try_get_data_from_map failed: %s", exc)
             return None
         finally:
             try:

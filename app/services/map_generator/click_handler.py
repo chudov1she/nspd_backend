@@ -26,6 +26,7 @@ class ClickHandler:
             search_text = f"Земельный участок: {cadastral_number}"
             loc_vis = _ms("MAP_CLICK_LOCATOR_VISIBLE_TIMEOUT_MS", 30000)
             try:
+                logger.info("[map.click] strategy=full_label")
                 locator = self._page.locator("m-accordion").locator(f'button:has-text("{search_text}")')
                 await locator.wait_for(state="visible", timeout=loc_vis)
                 await locator.scroll_into_view_if_needed()
@@ -33,6 +34,7 @@ class ClickHandler:
                 button_clicked = True
             except Exception:
                 try:
+                    logger.info("[map.click] strategy=cadastral_only")
                     locator = self._page.locator("m-accordion").locator(f'button:has-text("{cadastral_number}")')
                     await locator.wait_for(state="visible", timeout=loc_vis)
                     await locator.scroll_into_view_if_needed()
@@ -40,6 +42,7 @@ class ClickHandler:
                     button_clicked = True
                 except Exception:
                     try:
+                        logger.info("[map.click] strategy=first_accordion_item")
                         locator = self._page.locator("m-accordion").locator("button.accordion-item.clickable").first
                         await locator.wait_for(state="visible", timeout=loc_vis)
                         txt = await locator.text_content()
